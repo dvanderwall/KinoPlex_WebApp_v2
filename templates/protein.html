@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}{{ protein.gene_symbol or protein.uniprot }} - KinoPlex{% endblock %}
+
+{% block content %}
+<!--
+Protein Header Section
+Provides context about which protein is being visualized
+and displays key statistics at a glance, now enriched with
+comprehensive UniProt biological context
+-->
+<section class="protein-header">
+    <div class="container">
+        <div class="protein-info">
+            <!-- Breadcrumb navigation for context -->
+            <div class="breadcrumb">
+                <a href="{{ url_for('index') }}">Home</a>
+                <span class="separator">/</span>
+                <span class="current">{{ protein.gene_symbol or protein.uniprot }}</span>
+            </div>
+
+            <!-- Protein title with both gene symbol and UniProt ID -->
+            <h1 class="protein-title">
+                {% if protein.gene_symbol and protein.gene_symbol != 'N/A' %}
+                    {{ protein.gene_symbol }}
+                    <span class="protein-id">{{ protein.uniprot }}</span>
+                {% else %}
+                    {{ protein.uniprot }}
+                {% endif %}
+            </h1>
+
+            <!-- NEW: UniProt biological context summary box -->
+            <!-- This provides essential context about what this protein does -->
+            <div class="uniprot-summary">
+                <div class="summary-header">
+                    <h2 class="summary-title">Protein Information</h2>
+                    <span class="summary-source">Source: UniProt</span>
+                </div>
+
+                <div class="summary-grid">
+                    <div class="summary-item">
+                        <span class="summary-label">Full Name:</span>
+                        <span class="summary-value">{{ uniprot.protein_name }}</span>
+                    </div>
+
+                    <div class="summary-item">
+                        <span class="summary-label">Organism:</span>
+                        <span class="summary-value">{{ uniprot.organism }}</span>
+                    </div>
+
+                    <div class="summary-item">
+                        <span class="summary-label">Sequence Length:</span>
+                        <span class="summary-value">{{ uniprot.length }} amino acids</span>
+                    </div>
+
+                    {% if uniprot.function != 'No functional annotation available.' %}
+                    <div class="summary-item summary-function">
+                        <span class="summary-label">Function:</span>
+                        <p class="summary-value function-text">{{ uniprot.function }}</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Quick statistics cards -->
+            <div class="protein-stats">
+                <div class="stat-badge">
+                    <div class="stat-badge-value">{{ stats.total_sites }}</div>
+                    <div class="stat-badge-label">Total Sites</div>
+                </div>
+                <div class="stat-badge">
+                    <div class="stat-badge-value">{{ stats.high_confidence_sites }}</div>
+                    <div class="stat-badge-label">High Confidence</div>
+                </div>
+                <div class="stat-badge">
+                    <div class="stat-badge-value">{{ stats.known_positive_sites }}</div>
+                    <div class="stat-badge-label">Known Sites</div>
+                </div>
+                <div class="stat-badge">
+                    <div class="stat-badge-value">{{ stats.max_position }}</div>
+                    <div class="stat-badge-label">Protein Length</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!--
+Controls Section
+Allows users to customize the visualization
+-->
+<section class="controls-section">
+    <div class="container">
+        <div class="controls-panel">
+            <div class="control-group">
+                <label class="control-label">FDR Threshold:</label>
+                <div class="button-group">
+                    <button class="control-button active" data-fdr="0.05">5%</button>
+                    <button class="control-button" data-fdr="0.02">2%</button>
+                    <button class="control-button" data-fdr="0.01">1%</button>
+                </div>
+                <p class="control-help">
+                    Lower thresholds show only the most confident predictions
+                </p>
+            </div>
+
+            <div class="control-group">
+                <label class="control-label">Residue Type:</label>
+                <div class="button-group">
+                    <button class="control-button active" data-residue="all">All</button>
+                    <button class="control-button" data-residue="S">Serine</button>
+                    <button class="control-button" data-residue="T">Threonine</button>
+                    <button class="control-button" data-residue="Y">Tyrosine</button>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <label class="control-label">
+                    <input type="checkbox" id="showKnownOnly" class="control-checkbox">
+                    Show only known sites
+                </label>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!--
+Main Visualization Section
+This is where the lollipop plot will be rendered
+The SVG container is sized to fill the available width while maintaining readability
+-->
+<section class="visualization-section">
+    <div class="container">
+        <div class="visualization-container">
+            <div class="visualization-header">
+                <h2 class="visualization-title">Phosphorylation Landscape</h2>
+                <div class="visualization-legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #10B981;"></div>
+                        <span>Phosphocompetent</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: #6B7280;"></div>
+                        <span>Not Phosphocompetent</span>
+                    </div>
+                    <div class="legend-item">
+                        <svg width="16" height="16">
+                            <rect x="4" y="4" width="8" height="8" fill="#EAB308" stroke="#CA8A04" stroke-width="2"/>
+                        </svg>
+                        <span>Known Site</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- The D3.js visualization will be rendered inside this div -->
+            <div id="lollipopPlot" class="plot-container">
+                <div class="loading-spinner">
+                    <div class="spinner"></div>
+                    <p>Loading visualization...</p>
+                </div>
+            </div>
+
+            <!-- Axis labels for clarity -->
+            <div class="axis-labels">
+                <div class="axis-label-y">Phosphorylation Probability</div>
+                <div class="axis-label-x">Position in Protein Sequence</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!--
+Site Details Panel
+This panel appears when a user clicks on a site in the lollipop plot
+It shows detailed information including kinase specificity
+Initially hidden, shown via JavaScript when a site is selected
+-->
+<div id="siteDetailsPanel" class="site-details-panel">
+    <div class="panel-header">
+        <h3 class="panel-title">Site Details</h3>
+        <button id="closePanelButton" class="close-button" aria-label="Close panel">
+            <svg viewBox="0 0 24 24" fill="none">
+                <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+        </button>
+    </div>
+
+    <div id="panelContent" class="panel-content">
+        <!-- Content populated dynamically by JavaScript -->
+    </div>
+</div>
+
+<!--
+Kinase Specificity Section
+Shows a heatmap or table of kinase scores for all sites
+This provides a comprehensive overview of kinase-substrate relationships
+-->
+<section class="kinase-section">
+    <div class="container">
+        <div class="section-header">
+            <h2 class="section-title">Kinase Specificity Profile</h2>
+            <p class="section-description">
+                Click on any site above to see its detailed kinase specificity predictions.
+                Or explore the complete kinase profile across all sites below.
+            </p>
+        </div>
+
+        <!-- Kinase filter -->
+        <div class="kinase-filter">
+            <label for="kinaseSelect" class="control-label">Select Kinase:</label>
+            <select id="kinaseSelect" class="kinase-select">
+                <option value="">-- Select a kinase --</option>
+                <!-- Options populated dynamically -->
+            </select>
+        </div>
+
+        <!-- Kinase profile visualization -->
+        <div id="kinaseProfile" class="kinase-profile-container">
+            <p class="help-text">Select a kinase to view its specificity profile across all sites</p>
+        </div>
+    </div>
+</section>
+
+<!--
+Data Export Section
+Allows users to download the data for further analysis
+-->
+<section class="export-section">
+    <div class="container">
+        <div class="export-panel">
+            <h3 class="export-title">Export Data</h3>
+            <p class="export-description">
+                Download the phosphorylation predictions and kinase specificity data for offline analysis
+            </p>
+            <div class="export-buttons">
+                <button id="exportCSV" class="export-button">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M7 10L12 15L17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M12 15V3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    Download as CSV
+                </button>
+                <button id="exportJSON" class="export-button">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M7 10L12 15L17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M12 15V3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    Download as JSON
+                </button>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<!--
+Protein-specific JavaScript
+This loads the data and creates the interactive visualizations
+-->
+<script>
+    // Pass the protein identifier to JavaScript for API calls
+    const PROTEIN_ID = "{{ protein.uniprot }}";
+</script>
+<script src="{{ url_for('static', filename='js/visualization.js') }}"></script>
+{% endblock %}
