@@ -39,37 +39,27 @@ def index():
 
 @app.route('/protein/<identifier>')
 def protein_page(identifier):
-    """
-    Main visualization page for a specific protein.
-
-    This route handles both UniProt IDs and gene symbols, providing
-    the full interactive visualization experience along with rich protein
-    context from UniProt.
-
-    Args:
-        identifier: UniProt ID (e.g., 'Q14562') or gene symbol (e.g., 'DHX8')
-    """
-    # First, verify the protein exists and get basic info from our database
     protein_info = db.get_protein_info(identifier)
 
     if not protein_info:
-        # Render a friendly error page if protein not found
         return render_template('error.html',
-                             message=f"Protein '{identifier}' not found in database",
-                             search_again=True), 404
+                               message=f"Protein '{identifier}' not found in database",
+                               search_again=True), 404
 
-    # Get summary statistics to display in the page header
-    # We don't load the full site data here - that happens via API
-    # This keeps the initial page load fast
     data = db.get_complete_protein_data(identifier)
 
-    # Fetch comprehensive protein information from UniProt
-    # This provides biological context that helps researchers interpret
-    # the phosphorylation predictions in the broader context of protein function
+    # Fetch UniProt data
     uniprot_data = get_protein_data(protein_info['uniprot'])
 
-    # If UniProt fetch fails (network error, protein not in UniProt, etc.),
-    # create a minimal data structure so the page still works
+    # DEBUG: Print what we got
+    print(f"DEBUG: UniProt ID: {protein_info['uniprot']}")
+    print(f"DEBUG: uniprot_data is None: {uniprot_data is None}")
+    if uniprot_data:
+        print(f"DEBUG: Sequence length: {len(uniprot_data.get('sequence', ''))}")
+        print(f"DEBUG: Protein name: {uniprot_data.get('protein_name', 'N/A')}")
+    else:
+        print("DEBUG: uniprot_data is None or empty!")
+
     if not uniprot_data:
         uniprot_data = {
             'accession': protein_info['uniprot'],
@@ -82,9 +72,9 @@ def protein_page(identifier):
         }
 
     return render_template('protein.html',
-                         protein=data['protein'],
-                         stats=data['statistics'],
-                         uniprot=uniprot_data)
+                           protein=data['protein'],
+                           stats=data['statistics'],
+                           uniprot=uniprot_data)
 
 
 @app.route('/api/search')
@@ -116,7 +106,7 @@ def search_proteins():
 
 
 @app.route('/api/protein/<identifier>')
-def get_protein_data(identifier):
+def api_get_protein_data(identifier):
     """
     Primary data API - returns complete phosphorylation data for visualization.
 

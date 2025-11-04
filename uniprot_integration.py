@@ -33,70 +33,23 @@ class UniProtClient:
         self._cache = {}
 
     def get_protein_info(self, uniprot_id: str) -> Optional[Dict]:
-        """
-        Fetch comprehensive protein information from UniProt.
-
-        This retrieves the protein's functional annotation, gene names, organism,
-        and complete amino acid sequence. The sequence is particularly important
-        for our motif analysis feature - we need it to extract the -7 to +7
-        residues around each phosphorylation site.
-
-        Args:
-            uniprot_id: UniProt accession (e.g., 'P04637' for TP53)
-
-        Returns:
-            Dictionary containing protein information, or None if not found
-
-        Example return structure:
-        {
-            'accession': 'P04637',
-            'gene_name': 'TP53',
-            'protein_name': 'Cellular tumor antigen p53',
-            'organism': 'Homo sapiens (Human)',
-            'function': 'Acts as a tumor suppressor...',
-            'sequence': 'MEEPQSDPSVEPPLS...',
-            'length': 393
-        }
-        """
-        # Check cache first - avoid redundant API calls
-        if uniprot_id in self._cache:
-            return self._cache[uniprot_id]
-
         try:
-            # Construct the API URL with specific fields we want
-            # format=json gives us structured data instead of text
             url = f"{self.base_url}/{uniprot_id}.json"
-
-            # Make the request with a reasonable timeout
-            # UniProt's API is usually fast, but we don't want to hang forever
             response = requests.get(url, timeout=10)
 
-            # Check if the request was successful
             if response.status_code == 404:
-                # Protein not found in UniProt
                 return None
             elif response.status_code != 200:
-                # Some other error occurred
-                print(f"UniProt API error: {response.status_code}")
+                print(f"UniProt API error: {response.status_code}")  # This might be failing silently
                 return None
 
-            # Parse the JSON response
             data = response.json()
-
-            # Extract the information we need from UniProt's structure
-            # UniProt's JSON format is nested, so we need to navigate carefully
             protein_info = self._parse_uniprot_data(data)
-
-            # Cache the result for future requests
-            self._cache[uniprot_id] = protein_info
 
             return protein_info
 
         except requests.RequestException as e:
-            print(f"Error fetching UniProt data: {e}")
-            return None
-        except Exception as e:
-            print(f"Error parsing UniProt data: {e}")
+            print(f"Error fetching UniProt data: {e}")  # Check if this is being printed
             return None
 
     def _parse_uniprot_data(self, data: Dict) -> Dict:

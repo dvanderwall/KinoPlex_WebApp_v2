@@ -5,21 +5,16 @@
 {% block content %}
 <!--
 Protein Header Section
-Provides context about which protein is being visualized
-and displays key statistics at a glance, now enriched with
-comprehensive UniProt biological context
 -->
 <section class="protein-header">
     <div class="container">
         <div class="protein-info">
-            <!-- Breadcrumb navigation for context -->
             <div class="breadcrumb">
                 <a href="{{ url_for('index') }}">Home</a>
                 <span class="separator">/</span>
                 <span class="current">{{ protein.gene_symbol or protein.uniprot }}</span>
             </div>
 
-            <!-- Protein title with both gene symbol and UniProt ID -->
             <h1 class="protein-title">
                 {% if protein.gene_symbol and protein.gene_symbol != 'N/A' %}
                     {{ protein.gene_symbol }}
@@ -29,8 +24,7 @@ comprehensive UniProt biological context
                 {% endif %}
             </h1>
 
-            <!-- NEW: UniProt biological context summary box -->
-            <!-- This provides essential context about what this protein does -->
+            <!-- UniProt biological context -->
             <div class="uniprot-summary">
                 <div class="summary-header">
                     <h2 class="summary-title">Protein Information</h2>
@@ -62,7 +56,7 @@ comprehensive UniProt biological context
                 </div>
             </div>
 
-            <!-- Quick statistics cards -->
+            <!-- Statistics cards -->
             <div class="protein-stats">
                 <div class="stat-badge">
                     <div class="stat-badge-value">{{ stats.total_sites }}</div>
@@ -87,11 +81,34 @@ comprehensive UniProt biological context
 
 <!--
 Controls Section
-Allows users to customize the visualization
 -->
 <section class="controls-section">
     <div class="container">
         <div class="controls-panel">
+            <!-- Zoom Controls -->
+            <div class="control-group">
+                <label class="control-label">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style="vertical-align: middle;">
+                        <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
+                        <path d="M21 21L16.65 16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M8 11H14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M11 8V14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    Zoom:
+                </label>
+                <div class="button-group">
+                    <button id="zoomToSelection" class="control-button" title="Click and drag on the plot to zoom into a region">
+                        Zoom to Region
+                    </button>
+                    <button id="zoomReset" class="control-button" title="Reset to view full protein">
+                        Reset View
+                    </button>
+                </div>
+                <p class="control-help" id="zoomStatus" style="display: none;">
+                    <!-- Status message appears here when zoomed -->
+                </p>
+            </div>
+
             <div class="control-group">
                 <label class="control-label">FDR Threshold:</label>
                 <div class="button-group">
@@ -125,9 +142,8 @@ Allows users to customize the visualization
 </section>
 
 <!--
-Main Visualization Section
-This is where the lollipop plot will be rendered
-The SVG container is sized to fill the available width while maintaining readability
+Main Visualization Section - Lollipop Plot
+This shows all phosphorylation sites in a compressed "map view"
 -->
 <section class="visualization-section">
     <div class="container">
@@ -152,18 +168,60 @@ The SVG container is sized to fill the available width while maintaining readabi
                 </div>
             </div>
 
-            <!-- The D3.js visualization will be rendered inside this div -->
+            <!-- The lollipop plot renders here -->
             <div id="lollipopPlot" class="plot-container">
                 <div class="loading-spinner">
                     <div class="spinner"></div>
                     <p>Loading visualization...</p>
                 </div>
             </div>
+        </div>
+    </div>
+</section>
 
-            <!-- Axis labels for clarity -->
-            <div class="axis-labels">
-                <div class="axis-label-y">Phosphorylation Probability</div>
-                <div class="axis-label-x">Position in Protein Sequence</div>
+<!--
+Protein Sequence Viewer Section
+This is where users can read through the amino acid sequence
+Shows approximately 50-100 amino acids at a time in a scrollable window
+-->
+<section class="sequence-section">
+    <div class="container">
+        <div class="sequence-container">
+            <div class="sequence-header">
+                <h3 class="sequence-title">Protein Sequence</h3>
+                <p class="sequence-description">
+                    Explore the amino acid sequence with predicted phosphorylation sites highlighted.
+                    Scroll horizontally to read through the full sequence.
+                    Green letters indicate phosphocompetent sites, and gold borders mark experimentally validated sites.
+                </p>
+            </div>
+
+            <!-- The scrollable sequence viewer -->
+            <div id="sequenceViewer">
+                <div class="loading-spinner">
+                    <div class="spinner"></div>
+                    <p>Loading sequence...</p>
+                </div>
+            </div>
+
+            <!-- Legend explaining the color coding -->
+            <div class="sequence-legend">
+                <div class="legend-item">
+                    <span class="legend-sample phosphocompetent">S</span>
+                    <span>Phosphocompetent Site (passes FDR threshold)</span>
+                </div>
+                <div class="legend-item">
+                    <span class="legend-sample has-site">T</span>
+                    <span>Predicted Site (below FDR threshold)</span>
+                </div>
+                <div class="legend-item">
+                    <span class="legend-sample phosphocompetent known-site">Y</span>
+                    <span>Known Site (experimentally validated)</span>
+                </div>
+                <div class="legend-item">
+                    <span class="legend-sample">A</span>
+                    <span>Regular Amino Acid</span>
+                </div>
             </div>
         </div>
     </div>
@@ -171,9 +229,7 @@ The SVG container is sized to fill the available width while maintaining readabi
 
 <!--
 Site Details Panel
-This panel appears when a user clicks on a site in the lollipop plot
-It shows detailed information including kinase specificity
-Initially hidden, shown via JavaScript when a site is selected
+Opens when clicking on a site in the plot or sequence
 -->
 <div id="siteDetailsPanel" class="site-details-panel">
     <div class="panel-header">
@@ -186,14 +242,12 @@ Initially hidden, shown via JavaScript when a site is selected
     </div>
 
     <div id="panelContent" class="panel-content">
-        <!-- Content populated dynamically by JavaScript -->
+        <!-- Content populated dynamically -->
     </div>
 </div>
 
 <!--
 Kinase Specificity Section
-Shows a heatmap or table of kinase scores for all sites
-This provides a comprehensive overview of kinase-substrate relationships
 -->
 <section class="kinase-section">
     <div class="container">
@@ -205,16 +259,13 @@ This provides a comprehensive overview of kinase-substrate relationships
             </p>
         </div>
 
-        <!-- Kinase filter -->
         <div class="kinase-filter">
             <label for="kinaseSelect" class="control-label">Select Kinase:</label>
             <select id="kinaseSelect" class="kinase-select">
                 <option value="">-- Select a kinase --</option>
-                <!-- Options populated dynamically -->
             </select>
         </div>
 
-        <!-- Kinase profile visualization -->
         <div id="kinaseProfile" class="kinase-profile-container">
             <p class="help-text">Select a kinase to view its specificity profile across all sites</p>
         </div>
@@ -223,7 +274,6 @@ This provides a comprehensive overview of kinase-substrate relationships
 
 <!--
 Data Export Section
-Allows users to download the data for further analysis
 -->
 <section class="export-section">
     <div class="container">
@@ -256,12 +306,7 @@ Allows users to download the data for further analysis
 {% endblock %}
 
 {% block extra_scripts %}
-<!--
-Protein-specific JavaScript
-This loads the data and creates the interactive visualizations
--->
 <script>
-    // Pass the protein identifier to JavaScript for API calls
     const PROTEIN_ID = "{{ protein.uniprot }}";
 </script>
 <script src="{{ url_for('static', filename='js/visualization.js') }}"></script>
