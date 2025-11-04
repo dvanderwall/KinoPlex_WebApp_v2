@@ -142,14 +142,14 @@ Controls Section
 </section>
 
 <!--
-Main Visualization Section - Lollipop Plot
-This shows all phosphorylation sites in a compressed "map view"
+Main Visualization Section - Integrated Lollipop Plot with Sequence Strip
+The sequence appears as a scrollable strip at the bottom of this visualization
 -->
 <section class="visualization-section">
     <div class="container">
         <div class="visualization-container">
             <div class="visualization-header">
-                <h2 class="visualization-title">Phosphorylation Landscape</h2>
+                <h2 class="visualization-title">{{ protein.gene_symbol or protein.uniprot }} Phosphorylation Landscape</h2>
                 <div class="visualization-legend">
                     <div class="legend-item">
                         <div class="legend-color" style="background-color: #10B981;"></div>
@@ -168,61 +168,18 @@ This shows all phosphorylation sites in a compressed "map view"
                 </div>
             </div>
 
-            <!-- The lollipop plot renders here -->
+            <!-- The integrated visualization renders here - includes both plot and sequence -->
             <div id="lollipopPlot" class="plot-container">
                 <div class="loading-spinner">
                     <div class="spinner"></div>
                     <p>Loading visualization...</p>
                 </div>
             </div>
-        </div>
-    </div>
-</section>
 
-<!--
-Protein Sequence Viewer Section
-This is where users can read through the amino acid sequence
-Shows approximately 50-100 amino acids at a time in a scrollable window
--->
-<section class="sequence-section">
-    <div class="container">
-        <div class="sequence-container">
-            <div class="sequence-header">
-                <h3 class="sequence-title">Protein Sequence</h3>
-                <p class="sequence-description">
-                    Explore the amino acid sequence with predicted phosphorylation sites highlighted.
-                    Scroll horizontally to read through the full sequence.
-                    Green letters indicate phosphocompetent sites, and gold borders mark experimentally validated sites.
-                </p>
-            </div>
-
-            <!-- The scrollable sequence viewer -->
-            <div id="sequenceViewer">
-                <div class="loading-spinner">
-                    <div class="spinner"></div>
-                    <p>Loading sequence...</p>
-                </div>
-            </div>
-
-            <!-- Legend explaining the color coding -->
-            <div class="sequence-legend">
-                <div class="legend-item">
-                    <span class="legend-sample phosphocompetent">S</span>
-                    <span>Phosphocompetent Site (passes FDR threshold)</span>
-                </div>
-                <div class="legend-item">
-                    <span class="legend-sample has-site">T</span>
-                    <span>Predicted Site (below FDR threshold)</span>
-                </div>
-                <div class="legend-item">
-                    <span class="legend-sample phosphocompetent known-site">Y</span>
-                    <span>Known Site (experimentally validated)</span>
-                </div>
-                <div class="legend-item">
-                    <span class="legend-sample">A</span>
-                    <span>Regular Amino Acid</span>
-                </div>
-            </div>
+            <p style="margin-top: 16px; color: #9CA3AF; font-size: 14px; font-style: italic; text-align: center;">
+                Tip: Scroll horizontally in the sequence strip at the bottom to explore the full protein.
+                Click any amino acid letter to highlight its lollipop and view kinase details.
+            </p>
         </div>
     </div>
 </section>

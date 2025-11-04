@@ -124,48 +124,71 @@ def api_get_protein_data(identifier):
         JSON object with protein info, sites, and statistics
     """
     try:
-        # Log the request for debugging
         app.logger.info(f'API request for protein: {identifier}')
 
-        # Get complete data using our optimized query function
-        # This now uses bulk retrieval and should be fast
         data = db.get_complete_protein_data(identifier)
 
         if not data:
             app.logger.warning(f'Protein not found: {identifier}')
             return jsonify({'error': 'Protein not found'}), 404
 
+        # Get the protein sequence to determine actual S/T/Y residues
+        protein_info = db.get_protein_info(identifier)
+        uniprot_data = get_protein_data(protein_info['uniprot'])
+
+        sequence = None
+        if uniprot_data and 'sequence' in uniprot_data:
+            sequence = uniprot_data['sequence']
+            app.logger.info(f'Retrieved sequence of length {len(sequence)} for residue mapping')
+
         app.logger.info(f'Successfully loaded {len(data["sites"])} sites for {identifier}')
 
-        # Transform PhosphoSite objects into JSON-serializable dictionaries
-        # We structure this specifically for efficient rendering in D3.js
         sites_data = []
         for site in data['sites']:
-            # Use the residue_type field that was inferred from kinase data
-            # This is more reliable than parsing site identifiers
-            residue = site.residue_type
+            # Determine the actual residue from the sequence
+            residue = 'S'  # Default fallback
+
+            if sequence and site.position <= len(sequence):
+                # Get the actual amino acid at this position (1-indexed)
+                actual_residue = sequence[site.position - 1]
+
+                # Validate it's a phosphorylatable residue
+                if actual_residue in ['S', 'T', 'Y']:
+                    residue = actual_residue
+                    app.logger.debug(f'Position {site.position}: {residue}')
+                else:
+                    app.logger.warning(f'Position {site.position} has non-phosphorylatable residue: {actual_residue}')
+            else:
+                # If no sequence available, try to infer from the site identifier
+                # or from kinase preferences (Y kinases typically have Y in their name)
+                if site.residue_type:
+                    residue = site.residue_type
+                else:
+                    # Last resort: check if this is likely a tyrosine site
+                    # based on kinase scores
+                    if site.kinase_scores:
+                        # If we have high scores for tyrosine kinases, it's likely Y
+                        tyrosine_kinases = ['ABL', 'SRC', 'FYN', 'LCK', 'SYK', 'JAK', 'EGFR', 'PDGFR']
+                        max_tk_score = max(
+                            [site.kinase_scores.get(tk, 0) for tk in tyrosine_kinases if tk in site.kinase_scores],
+                            default=0)
+                        if max_tk_score > 50:  # If any tyrosine kinase has >50% score
+                            residue = 'Y'
 
             site_dict = {
                 'position': site.position,
-                'residue': residue,
+                'residue': residue,  # Now this is the actual residue from sequence
                 'site_id': site.site,
-
-                # Phosphorylation predictions
                 'probability_raw': round(site.predicted_prob_raw, 4),
                 'probability_calibrated': round(site.predicted_prob_calibrated, 4),
                 'known_positive': site.known_positive,
-
-                # FDR thresholds - used for coloring
                 'fdr_05': site.fdr_05,
                 'fdr_02': site.fdr_02,
                 'fdr_01': site.fdr_01,
-
-                # Kinase specificity scores
                 'kinase_scores': site.kinase_scores
             }
             sites_data.append(site_dict)
 
-        # Return structured data optimized for visualization
         return jsonify({
             'protein': data['protein'],
             'sites': sites_data,
@@ -173,7 +196,6 @@ def api_get_protein_data(identifier):
         })
 
     except Exception as e:
-        # Log the full error for debugging
         app.logger.error(f'Error loading protein {identifier}: {str(e)}', exc_info=True)
         return jsonify({
             'error': 'Failed to load protein data',
@@ -203,6 +225,48 @@ def get_kinase_profile(identifier, kinase_name):
         return jsonify({'error': 'No data found'}), 404
 
     return jsonify(profile)
+
+
+@app.route('/api/protein/<identifier>/sequence')
+def get_protein_sequence(identifier):
+    """
+    API endpoint to retrieve the full protein sequence.
+
+    This is used by the sequence viewer in the visualization to display
+    the actual amino acid sequence with highlighted phosphorylation sites.
+
+    Args:
+        identifier: UniProt ID or gene symbol
+
+    Returns:
+        JSON with the protein sequence
+    """
+    try:
+        # Get protein info to get the UniProt ID
+        protein_info = db.get_protein_info(identifier)
+
+        if not protein_info:
+            return jsonify({'error': 'Protein not found'}), 404
+
+        uniprot_id = protein_info['uniprot']
+
+        # Fetch the protein data including sequence from UniProt
+        uniprot_data = get_protein_data(uniprot_id)
+
+        if not uniprot_data or 'sequence' not in uniprot_data:
+            return jsonify({'error': 'Could not retrieve sequence'}), 404
+
+        return jsonify({
+            'sequence': uniprot_data['sequence'],
+            'length': len(uniprot_data['sequence'])
+        })
+
+    except Exception as e:
+        app.logger.error(f'Error retrieving sequence for {identifier}: {str(e)}', exc_info=True)
+        return jsonify({
+            'error': 'Failed to retrieve sequence',
+            'details': str(e)
+        }), 500
 
 
 @app.route('/api/protein/<identifier>/site/<int:position>/motif')
